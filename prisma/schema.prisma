@@ -1,0 +1,204 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  clerkId       String   @unique
+  email         String   @unique
+  name          String?
+  imageUrl      String?
+  organizations OrganizationMember[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Organization {
+  id             String                @id @default(cuid())
+  name           String
+  slug           String                @unique
+  members        OrganizationMember[]
+  subscriptions  Subscription[]
+  providerLinks  ProviderLink[]
+  locations      Location[]
+  reviews        Review[]
+  escalations    Escalation[]
+  settings       Json?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+}
+
+model OrganizationMember {
+  id             String       @id @default(cuid())
+  userId         String
+  organizationId String
+  role           Role
+  user           User         @relation(fields: [userId], references: [id])
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  @@unique([userId, organizationId])
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  AGENT
+  VIEWER
+}
+
+model Subscription {
+  id             String        @id @default(cuid())
+  organizationId String
+  stripeCustomer String        @unique
+  stripeSubId    String        @unique
+  status         SubStatus
+  plan           String
+  currency       String        @default("usd")
+  unitAmount     Int
+  seats          Int           @default(3)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+}
+
+enum SubStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  INCOMPLETE
+}
+
+model ProviderLink {
+  id             String        @id @default(cuid())
+  organizationId String
+  provider       Provider
+  accessToken    String
+  refreshToken   String?
+  externalId     String
+  metadata       Json?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  @@unique([organizationId, provider, externalId])
+}
+
+enum Provider {
+  GOOGLE
+  YELP
+  FACEBOOK
+  TRUSTPILOT
+  EMAIL
+  CSV
+}
+
+model Location {
+  id             String       @id @default(cuid())
+  organizationId String
+  provider       Provider
+  externalId     String
+  displayName    String
+  timezone       String       @default("UTC")
+  metadata       Json?
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  @@unique([organizationId, provider, externalId])
+}
+
+model Review {
+  id             String        @id @default(cuid())
+  organizationId String
+  locationId     String?
+  provider       Provider
+  externalId     String        @unique
+  rating         Int
+  title          String?
+  content        String
+  authorName     String?
+  createdAt      DateTime
+  ingestedAt     DateTime      @default(now())
+  status         ReviewStatus  @default(PENDING)
+  sentiment      Sentiment?
+  severity       Severity?
+  replyState     ReplyState    @default(NOT_SENT)
+  autoReplyId    String?
+  escalationId   String?
+  metadata       Json?
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+}
+
+enum ReviewStatus {
+  PENDING
+  PROCESSED
+  ERROR
+}
+
+enum ReplyState {
+  NOT_SENT
+  SENT
+  FAILED
+  SKIPPED
+  HUMAN_REQUIRED
+}
+
+enum Sentiment {
+  POSITIVE
+  NEUTRAL
+  NEGATIVE
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model Reply {
+  id             String      @id @default(cuid())
+  reviewId       String
+  organizationId String
+  channel        Provider
+  content        String
+  postedAt       DateTime?
+  status         ReplyStatus
+  error          String?
+  createdAt      DateTime    @default(now())
+}
+
+enum ReplyStatus {
+  QUEUED
+  SENT
+  FAILED
+  CANCELLED
+}
+
+model Escalation {
+  id             String           @id @default(cuid())
+  organizationId String
+  reviewId       String           @unique
+  priority       Severity
+  status         EscalationStatus @default(OPEN)
+  assignedToId   String?
+  notes          EscalationNote[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  organization   Organization     @relation(fields: [organizationId], references: [id])
+}
+
+enum EscalationStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  WONT_FIX
+}
+
+model EscalationNote {
+  id            String   @id @default(cuid())
+  escalationId  String
+  authorId      String?
+  content       String
+  createdAt     DateTime @default(now())
+}
